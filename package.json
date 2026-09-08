@@ -1,0 +1,28 @@
+{
+  "name": "freetempo",
+  "version": "1.0.0",
+  "description": "```\r npm init -y\r npm install express cors axios cheerio\r node server.js\r ```",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/devtoxa/freetempo.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/devtoxa/freetempo/issues"
+  },
+  "homepage": "https://github.com/devtoxa/freetempo#readme",
+  "dependencies": {
+    "axios": "^1.20.0",
+    "cheerio": "^1.2.0",
+    "cors": "^2.8.6",
+    "express": "^5.2.1"
+  }
+}

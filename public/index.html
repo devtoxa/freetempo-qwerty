@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Touch Pianist + Virtual Piano Player</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap');
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #090d16;
+            color: #f1f5f9;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+
+<body class="h-screen w-screen flex flex-col justify-between overflow-hidden bg-slate-950 text-slate-100">
+
+    <header
+        class="absolute top-0 left-0 w-full p-4 z-20 flex justify-between items-center bg-gradient-to-b from-slate-950/90 to-transparent backdrop-blur-sm pointer-events-auto">
+        <div class="flex items-center space-x-3">
+            <div
+                class="w-10 h-10 rounded-xl bg-indigo-600/30 border border-indigo-500/50 flex items-center justify-center text-indigo-400 font-bold text-xl shadow-lg shadow-indigo-500/20">
+                <i class="fa-solid fa-music"></i>
+            </div>
+            <div>
+                <h1
+                    class="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-300 via-purple-300 to-pink-300">
+                    Touch Pianist <span
+                        class="text-xs px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-400 border border-indigo-800">Crawler
+                        VP</span>
+                </h1>
+                <p class="text-xs text-slate-400">아무 키나 터치/클릭하여 연주하세요</p>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-2">
+            <!-- Preset Selector -->
+            <select id="presetSelect"
+                class="bg-slate-900 border border-slate-700/60 text-slate-200 text-sm rounded-lg px-3 py-2 outline-none focus:border-indigo-500 transition-all cursor-pointer">
+                <option value="canon">Pachelbel - Canon in D</option>
+                <option value="furElise">Beethoven - Für Elise</option>
+                <option value="riverFlows">Yiruma - River Flows in You</option>
+                <option value="interstellar">Hans Zimmer - Interstellar</option>
+                <option value="goldenHour">JVKE - Golden Hour</option>
+                <option value="merryGoRound">Hisaishi - Merry-Go-Round of Life</option>
+                <option value="unravel">TK - Unravel (Tokyo Ghoul)</option>
+                <option value="rushE">Sheet Music Boss - Rush E</option>
+            </select>
+
+            <!-- Auto-Play Toggle Button -->
+            <button id="autoPlayBtn"
+                class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm px-3 py-2 rounded-lg border border-slate-700 transition-all flex items-center space-x-1.5"
+                title="자동 재생">
+                <i class="fa-solid fa-play text-xs text-indigo-400" id="autoPlayIcon"></i>
+                <span id="autoPlayText" class="hidden md:inline">자동 재생</span>
+            </button>
+
+            <!-- Custom Sheet & Crawl Modal Button -->
+            <button id="openSheetBtn"
+                class="bg-indigo-600/80 hover:bg-indigo-500 text-white text-sm px-3.5 py-2 rounded-lg font-medium border border-indigo-400/30 transition-all flex items-center space-x-2 shadow-md">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <span class="hidden sm:inline">온라인 악보 검색 / 추가</span>
+            </button>
+
+            <!-- Reset Button -->
+            <button id="resetBtn"
+                class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm px-3 py-2 rounded-lg border border-slate-700 transition-all"
+                title="처음부터 다시 연주">
+                <i class="fa-solid fa-rotate-left"></i>
+            </button>
+        </div>
+    </header>
+
+    <main id="appContainer" class="relative w-full flex-grow flex items-center justify-center cursor-pointer">
+        <canvas id="pianoCanvas" class="w-full h-full"></canvas>
+
+        <!-- Touch Instruction Overlay -->
+        <div id="startOverlay"
+            class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/60 backdrop-blur-xs transition-opacity duration-500 z-10 pointer-events-none">
+            <div class="text-center p-6 rounded-2xl bg-slate-900/80 border border-slate-800 max-w-md shadow-2xl">
+                <div class="text-5xl text-indigo-400 mb-4 animate-bounce">
+                    <i class="fa-solid fa-hand-pointer"></i>
+                </div>
+                <h2 class="text-xl font-bold text-slate-100 mb-2">연주를 시작하려면 아무 곳이나 누르세요</h2>
+                <p class="text-sm text-slate-400">키보드의 아무 자판이나 누르거나, 화면을 박자에 맞추어 터치/클릭하면 악보 순서대로 연주됩니다.</p>
+            </div>
+        </div>
+
+        <!-- Progress Counter Display -->
+        <div
+            class="absolute bottom-6 left-6 bg-slate-900/80 border border-slate-800/80 backdrop-blur-md px-4 py-2 rounded-xl text-xs font-mono text-slate-300 flex items-center space-x-3 pointer-events-none z-10 shadow-lg">
+            <div>
+                <span class="text-slate-500">진행도:</span>
+                <span id="stepCounter" class="text-indigo-400 font-bold ml-1">0 / 0</span>
+            </div>
+            <div class="h-3 w-px bg-slate-700"></div>
+            <div>
+                <span class="text-slate-500">다음 노트:</span>
+                <span id="nextChordText" class="text-pink-400 font-bold ml-1">-</span>
+            </div>
+        </div>
+    </main>
+
+    <div id="sheetModal"
+        class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-30 hidden flex items-center justify-center p-4">
+        <div
+            class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-3xl p-6 shadow-2xl flex flex-col max-h-[92vh]">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-100 flex items-center space-x-2">
+                    <i class="fa-solid fa-globe text-indigo-400"></i>
+                    <span>VP-Sheets 악보 검색 & 연동</span>
+                </h3>
+                <button id="closeSheetBtn" class="text-slate-400 hover:text-slate-100 text-xl">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Modal Tab Headers -->
+            <div class="flex border-b border-slate-800 mb-4">
+                <button id="tabCrawlBtn"
+                    class="px-4 py-2 font-medium text-sm text-indigo-400 border-b-2 border-indigo-500 focus:outline-none transition-all">
+                    <i class="fa-solid fa-spider mr-2"></i>온라인 악보 크롤링 검색
+                </button>
+                <button id="tabLibraryBtn"
+                    class="px-4 py-2 font-medium text-sm text-slate-400 hover:text-slate-200 focus:outline-none transition-all">
+                    <i class="fa-solid fa-list-ul mr-2"></i>기본 라이브러리
+                </button>
+                <button id="tabImportBtn"
+                    class="px-4 py-2 font-medium text-sm text-slate-400 hover:text-slate-200 focus:outline-none transition-all">
+                    <i class="fa-solid fa-paste mr-2"></i>직접 붙여넣기
+                </button>
+            </div>
+
+            <!-- Tab 1: Live Web Crawler Search -->
+            <div id="tabCrawl" class="flex-grow flex flex-col min-h-0">
+                <div class="flex space-x-2 mb-3">
+                    <input type="text" id="crawlQueryInput"
+                        class="flex-grow bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-slate-200 outline-none focus:border-indigo-500"
+                        placeholder="곡명 또는 아티스트 입력 (예: Interstellar, Canon, Golden Hour)">
+                    <button id="crawlSearchBtn"
+                        class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-xl text-sm font-semibold transition-all flex items-center space-x-1.5">
+                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        <span>검색</span>
+                    </button>
+                </div>
+
+                <div id="crawlStatus" class="text-xs text-slate-400 mb-2">Node.js 크롤러 백엔드 연동 상태: <span id="serverStatus"
+                        class="text-amber-400 font-semibold">확인 중...</span></div>
+
+                <div id="crawlResultsList"
+                    class="flex-grow overflow-y-auto space-y-2 pr-1 max-h-64 mb-3 border border-slate-800/80 rounded-xl p-2 bg-slate-950/40">
+                    <div class="text-center py-8 text-slate-500 text-sm">
+                        곡명을 입력하고 검색을 실행하면 vp-sheets.arijan.dev에서 악보를 크롤링합니다.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: Standard Preset Library -->
+            <div id="tabLibrary" class="hidden flex-grow flex flex-col min-h-0">
+                <div id="sheetLibraryList"
+                    class="grid grid-cols-1 md:grid-cols-2 gap-2 overflow-y-auto pr-1 max-h-80 mb-4"></div>
+            </div>
+
+            <!-- Tab 3: Custom Sheet Direct Import -->
+            <div id="tabImport" class="hidden flex-grow flex flex-col">
+                <textarea id="sheetInput"
+                    class="w-full h-56 bg-slate-950 border border-slate-800 rounded-xl p-4 text-slate-200 font-mono text-sm focus:outline-none focus:border-indigo-500 resize-none mb-3"
+                    placeholder="vp-sheets.arijan.dev에서 복사한 악보를 여기에 붙여넣으세요"></textarea>
+            </div>
+
+            <div class="flex justify-between items-center pt-3 border-t border-slate-800">
+                <span id="parseStatus" class="text-xs text-indigo-400"></span>
+                <div class="flex space-x-3">
+                    <button id="cancelSheetBtn"
+                        class="px-4 py-2 text-sm text-slate-400 hover:text-slate-200 font-medium">취소</button>
+                    <button id="applySheetBtn"
+                        class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-semibold transition-all shadow-md">
+                        악보 적용 & 연주
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Node.js Backend API Address
+        const API_BASE_URL = 'http://localhost:3000';
+
+        let audioCtx = null;
+        const canvas = document.getElementById('pianoCanvas');
+        const ctx = canvas.getContext('2d');
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        // VirtualPiano Standard 61-Key Mapping (Java Controller reference: MIDI 36 ~ 96)
+        const VP_KEY_MAP = {
+            '1': 36, '!': 37, '2': 38, '@': 39, '3': 40, '4': 41, '$': 42, '5': 43, '%': 44, '6': 45, '^': 46, '7': 47,
+            '8': 48, '*': 49, '9': 50, '(': 51, '0': 52, 'q': 53, 'Q': 54, 'w': 55, 'W': 56, 'e': 57, 'E': 58, 'r': 59,
+            't': 60, 'T': 61, 'y': 62, 'Y': 63, 'u': 64, 'i': 65, 'I': 66, 'o': 67, 'O': 68, 'p': 69, 'P': 70, 'a': 71,
+            's': 72, 'S': 73, 'd': 74, 'D': 75, 'f': 76, 'g': 77, 'G': 78, 'h': 79, 'H': 80, 'j': 81, 'J': 82, 'k': 83,
+            'l': 84, 'L': 85, 'z': 86, 'Z': 87, 'x': 88, 'c': 89, 'C': 90, 'v': 91, 'V': 92, 'b': 93, 'B': 94, 'n': 95, 'm': 96
+        };
+
+        const PRESETS = {
+            canon: `[8q] w e [r0] w e [t9] r e [w8] q w | [q9] w e [w8] q 0 [9q] 0 9 [80] - 9 - 8`,
+            furElise: `e T e T e 0 r q 8 - 1 5 8 0 w Y 0 8 5 0 | e T e T e 0 r q 8 - 1 5 8 0 w Y 0 8 [e8] [r0] [t9]`,
+            riverFlows: `[af] [sf] - [dO] [sf] [af] [sf] - [dO] [sf] | [af] p [oO] p [aP] s [dO] [fO] [gO] [fO] [dO] [sf]`,
+            interstellar: `[ut] - [ut] - [ut] - [ut] - | [yt] - [yt] - [yt] - [yt] - | [it] - [it] - [it] - [it] -`,
+            goldenHour: `[80t] u o p [80t] u o p | [79r] u o p [79r] u o p | [68e] u o p [68e] u o p | [57w] u o p`,
+            merryGoRound: `[dh] - [sj] - [ak] - | [9y] p d f g [8u] o s d f | [7r] I a s d [6e] T p a s`,
+            unravel: `[30e] r t r e W [30e] r t r e W | [60e] r t y u y t r e`,
+            rushE: `e e e e e e e e [fe] e e e [fe] e e e | [ge] [fe] [de] [se] [ae] [se] [de] [fe]`
+        };
+
+        const LIBRARY_ITEMS = [
+            { id: 'goldenHour', title: 'Golden Hour', artist: 'JVKE', tag: 'Pop' },
+            { id: 'merryGoRound', title: 'Merry-Go-Round of Life', artist: 'Howl\'s Moving Castle', tag: 'Anime' },
+            { id: 'unravel', title: 'Unravel', artist: 'Tokyo Ghoul OST', tag: 'Anime' },
+            { id: 'rushE', title: 'Rush E', artist: 'Sheet Music Boss', tag: 'Meme' },
+            { id: 'canon', title: 'Canon in D', artist: 'Pachelbel', tag: 'Classical' },
+            { id: 'furElise', title: 'Für Elise', artist: 'Beethoven', tag: 'Classical' }
+        ];
+
+        function parseVPSheet(rawSheetText) {
+            let sanitizedText = rawSheetText
+                .replace(/^(Title|Artist|BPM|Bpm|Tempo|Transpose|Key|Author|Difficulty):.*$/gm, '')
+                .replace(/(#|\/\/).*$/gm, '')
+                .replace(/\[(Verse|Chorus|Bridge|Intro|Outro|Hook|Pre-Chorus|Solo|Ending|Part\s*\d+)[^\]]*\]/gi, '');
+
+            const steps = [];
+            let currentTime = 0;
+            const unitTime = 1.0;
+            let i = 0;
+            const len = sanitizedText.length;
+
+            while (i < len) {
+                const char = sanitizedText[i];
+
+                if (char === ' ') {
+                    currentTime += unitTime * 0.5;
+                    i++;
+                    while (i < len && sanitizedText[i] === ' ') {
+                        currentTime += unitTime * 0.5;
+                        i++;
+                    }
+                    continue;
+                }
+
+                if (char === '-' || char === '~') {
+                    currentTime += unitTime * 1.0;
+                    i++;
+                    continue;
+                }
+
+                if (char === '|' || char === '/') {
+                    currentTime += unitTime * 1.5;
+                    i++;
+                    continue;
+                }
+
+                if (char === '\n' || char === '\r' || char === '\t') {
+                    currentTime += unitTime * 0.5;
+                    i++;
+                    continue;
+                }
+
+                if (char === '[') {
+                    let chordChars = [];
+                    i++;
+                    while (i < len && sanitizedText[i] !== ']') {
+                        const c = sanitizedText[i];
+                        if (c !== ' ' && VP_KEY_MAP.hasOwnProperty(c)) {
+                            chordChars.push(c);
+                        }
+                        i++;
+                    }
+                    if (i < len && sanitizedText[i] === ']') i++;
+
+                    if (chordChars.length > 0) {
+                        const midis = chordChars.map(k => VP_KEY_MAP[k] || 60);
+                        steps.push({ chord: chordChars, midis: midis, time: currentTime });
+                        currentTime += unitTime;
+                    }
+                } else if (VP_KEY_MAP.hasOwnProperty(char)) {
+                    steps.push({ chord: [char], midis: [VP_KEY_MAP[char]], time: currentTime });
+                    currentTime += unitTime;
+                    i++;
+                } else {
+                    i++;
+                }
+            }
+
+            return steps;
+        }
+
+        // App state
+        let noteSteps = [];
+        let currentStepIndex = 0;
+        let particles = [];
+        let hitRipples = [];
+        let cameraX = 0;
+        let targetCameraX = 0;
+        const BASE_SPACING = 80;
+        let isAutoPlaying = false;
+        let autoPlayTimer = null;
+
+        function playMidiNote(midi, duration = 2.5) {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            const freq = 440 * Math.pow(2, (midi - 69) / 12);
+            const now = audioCtx.currentTime;
+
+            const osc1 = audioCtx.createOscillator();
+            const osc2 = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            const filter = audioCtx.createBiquadFilter();
+
+            osc1.type = 'triangle';
+            osc2.type = 'sine';
+
+            osc1.frequency.setValueAtTime(freq, now);
+            osc2.frequency.setValueAtTime(freq * 2, now);
+
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(freq * 5, now);
+            filter.frequency.exponentialRampToValueAtTime(freq * 0.8, now + duration);
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.35, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+            osc1.connect(filter);
+            osc2.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc1.start(now);
+            osc2.start(now);
+            osc1.stop(now + duration);
+            osc2.stop(now + duration);
+        }
+
+        function triggerNextStep() {
+            if (noteSteps.length === 0) return;
+
+            document.getElementById('startOverlay').style.opacity = '0';
+
+            if (currentStepIndex >= noteSteps.length) {
+                currentStepIndex = 0;
+            }
+
+            const currentStep = noteSteps[currentStepIndex];
+            const strikeX = width * 0.3;
+
+            currentStep.midis.forEach(midi => {
+                playMidiNote(midi);
+
+                const minMidi = 36;
+                const maxMidi = 96;
+                const normPitch = Math.max(0, Math.min(1, (midi - minMidi) / (maxMidi - minMidi)));
+                const y = height * 0.85 - normPitch * (height * 0.7);
+
+                for (let p = 0; p < 12; p++) {
+                    particles.push({
+                        x: strikeX, y: y,
+                        vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8,
+                        radius: Math.random() * 4 + 2, alpha: 1,
+                        color: `hsl(${220 + normPitch * 120}, 90%, 65%)`
+                    });
+                }
+
+                hitRipples.push({
+                    x: strikeX, y: y, radius: 10, maxRadius: 60, alpha: 1,
+                    color: `hsl(${220 + normPitch * 120}, 90%, 65%)`
+                });
+            });
+
+            targetCameraX = currentStep.time * BASE_SPACING;
+            currentStepIndex++;
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById('stepCounter').innerText = `${currentStepIndex} / ${noteSteps.length}`;
+            if (currentStepIndex < noteSteps.length) {
+                const nextChord = noteSteps[currentStepIndex].chord.join('');
+                document.getElementById('nextChordText').innerText = `[${nextChord}]`;
+            } else {
+                document.getElementById('nextChordText').innerText = '완료!';
+            }
+        }
+
+        async function checkBackendServer() {
+            const statusEl = document.getElementById('serverStatus');
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/search?q=test`);
+                if (res.ok) {
+                    statusEl.innerText = '연결됨 (정상 작동 중)';
+                    statusEl.className = 'text-emerald-400 font-semibold';
+                } else {
+                    statusEl.innerText = '서버 응답 오류';
+                    statusEl.className = 'text-amber-400 font-semibold';
+                }
+            } catch (err) {
+                statusEl.innerText = '미연결 (server.js를 실행하세요)';
+                statusEl.className = 'text-rose-400 font-semibold';
+            }
+        }
+
+        async function performCrawlSearch() {
+            const query = document.getElementById('crawlQueryInput').value.trim();
+            const resultsContainer = document.getElementById('crawlResultsList');
+
+            if (!query) return;
+
+            resultsContainer.innerHTML = `<div class="text-center py-8 text-indigo-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>vp-sheets.arijan.dev 크롤링 검색 중...</div>`;
+
+            try {
+                const res = await fetch(`${API_BASE_URL}/api/search?q=${encodeURIComponent(query)}`);
+                const data = await res.json();
+
+                if (data.success && data.data.length > 0) {
+                    resultsContainer.innerHTML = data.data.map(item => `
+                        <div class="bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl p-3 flex justify-between items-center transition-all">
+                            <div>
+                                <h4 class="text-sm font-semibold text-slate-200">${item.title}</h4>
+                                <p class="text-xs text-slate-400">${item.artist}</p>
+                            </div>
+                            <button onclick="loadCrawledSheet('${item.url || ''}', '${encodeURIComponent(item.rawSheet || '')}')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs rounded-lg font-medium transition-all">
+                                악보 불러오기
+                            </button>
+                        </div>
+                    `).join('');
+                } else {
+                    resultsContainer.innerHTML = `<div class="text-center py-8 text-slate-400">검색 결과가 없습니다.</div>`;
+                }
+            } catch (err) {
+                resultsContainer.innerHTML = `<div class="text-center py-8 text-rose-400">백엔드 서버(server.js)에 연결할 수 없습니다.<br><span class="text-xs text-slate-500">node server.js 구동 여부를 확인하세요.</span></div>`;
+            }
+        }
+
+        async function loadCrawledSheet(sheetUrl, rawSheetData) {
+            if (rawSheetData) {
+                const text = decodeURIComponent(rawSheetData);
+                applyParsedSheetText(text);
+                return;
+            }
+
+            try {
+                document.getElementById('parseStatus').innerText = '상세 악보 다운로드 중...';
+                const res = await fetch(`${API_BASE_URL}/api/sheet?url=${encodeURIComponent(sheetUrl)}`);
+                const data = await res.json();
+
+                if (data.success && data.sheet) {
+                    applyParsedSheetText(data.sheet);
+                } else {
+                    document.getElementById('parseStatus').innerText = '악보 데이터를 로드하지 못했습니다.';
+                }
+            } catch (err) {
+                document.getElementById('parseStatus').innerText = '크롤링 서버 통신 오류';
+            }
+        }
+
+        function applyParsedSheetText(sheetText) {
+            const parsed = parseVPSheet(sheetText);
+            if (parsed.length > 0) {
+                noteSteps = parsed;
+                currentStepIndex = 0;
+                cameraX = 0;
+                targetCameraX = 0;
+                updateUI();
+                document.getElementById('sheetModal').classList.add('hidden');
+                document.getElementById('parseStatus').innerText = '';
+            } else {
+                document.getElementById('parseStatus').innerText = '유효한 노드가 없습니다.';
+            }
+        }
+
+        function render() {
+            cameraX += (targetCameraX - cameraX) * 0.15;
+
+            ctx.fillStyle = '#090d16';
+            ctx.fillRect(0, 0, width, height);
+
+            const hitLineX = width * 0.3;
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 8; i++) {
+                const y = (height / 9) * i;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y);
+                ctx.stroke();
+            }
+
+            const gradient = ctx.createLinearGradient(hitLineX, 0, hitLineX, height);
+            gradient.addColorStop(0, 'rgba(99, 102, 241, 0)');
+            gradient.addColorStop(0.5, 'rgba(99, 102, 241, 0.4)');
+            gradient.addColorStop(1, 'rgba(99, 102, 241, 0)');
+
+            ctx.strokeStyle = gradient;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(hitLineX, 0);
+            ctx.lineTo(hitLineX, height);
+            ctx.stroke();
+
+            noteSteps.forEach((step, idx) => {
+                const noteX = hitLineX + (step.time * BASE_SPACING) - cameraX;
+
+                if (noteX > -50 && noteX < width + 50) {
+                    const isPassed = idx < currentStepIndex;
+                    const isCurrent = idx === currentStepIndex;
+
+                    step.chord.forEach((keyChar, cIdx) => {
+                        const midi = step.midis[cIdx] || 60;
+                        const minMidi = 36;
+                        const maxMidi = 96;
+                        const normPitch = Math.max(0, Math.min(1, (midi - minMidi) / (maxMidi - minMidi)));
+                        const noteY = height * 0.85 - normPitch * (height * 0.7);
+
+                        ctx.beginPath();
+                        if (isCurrent) {
+                            ctx.arc(noteX, noteY, 12, 0, Math.PI * 2);
+                            ctx.fillStyle = '#f43f5e';
+                            ctx.shadowColor = '#f43f5e';
+                            ctx.shadowBlur = 20;
+                        } else if (isPassed) {
+                            ctx.arc(noteX, noteY, 6, 0, Math.PI * 2);
+                            ctx.fillStyle = 'rgba(148, 163, 184, 0.3)';
+                            ctx.shadowBlur = 0;
+                        } else {
+                            ctx.arc(noteX, noteY, 8, 0, Math.PI * 2);
+                            ctx.fillStyle = `hsl(${220 + normPitch * 120}, 80%, 60%)`;
+                            ctx.shadowColor = `hsl(${220 + normPitch * 120}, 80%, 60%)`;
+                            ctx.shadowBlur = 10;
+                        }
+                        ctx.fill();
+                        ctx.shadowBlur = 0;
+
+                        if (isCurrent || (noteX > hitLineX - 40 && noteX < hitLineX + 80)) {
+                            ctx.fillStyle = '#f8fafc';
+                            ctx.font = 'bold 12px Outfit, sans-serif';
+                            ctx.textAlign = 'center';
+                            ctx.fillText(keyChar, noteX, noteY - 16);
+                        }
+                    });
+                }
+            });
+
+            requestAnimationFrame(render);
+        }
+
+        // Initialize Event Handlers
+        window.onload = function () {
+            noteSteps = parseVPSheet(PRESETS.canon);
+            updateUI();
+            checkBackendServer();
+            render();
+        };
+
+        document.getElementById('crawlSearchBtn').addEventListener('click', performCrawlSearch);
+        document.getElementById('crawlQueryInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') performCrawlSearch();
+        });
+
+        document.getElementById('openSheetBtn').addEventListener('click', () => {
+            document.getElementById('sheetModal').classList.remove('hidden');
+            checkBackendServer();
+        });
+        document.getElementById('closeSheetBtn').addEventListener('click', () => document.getElementById('sheetModal').classList.add('hidden'));
+        document.getElementById('cancelSheetBtn').addEventListener('click', () => document.getElementById('sheetModal').classList.add('hidden'));
+
+        window.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+            if (e.repeat) return;
+            triggerNextStep();
+        });
+
+        document.getElementById('appContainer').addEventListener('pointerdown', (e) => {
+            if (e.target.closest('header') || e.target.closest('#sheetModal')) return;
+            triggerNextStep();
+        });
+
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+    </script>
+</body>
+
+</html>
